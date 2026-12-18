@@ -311,8 +311,12 @@ the action on passing and failing fixtures. The Marketplace listing status is in
 [ThakiCloud/thaki-model-doctor-action-demo](https://github.com/ThakiCloud/thaki-model-doctor-action-demo) runs the
 action from `@v0.2.0` on GitHub-hosted runners against two public models:
 
-a healthy embedder that must pass and a defective one (no `modules.json`) that must fail. The run links and
-results are in that repository's README.
+a healthy embedder that must pass and a defective one (no `modules.json`) that must fail.
+
+| Workflow | Model | Run (GitHub-hosted runner, 2026-12-18) | Result | What the action reported |
+|---|---|---|---|---|
+| healthy-model | BAAI/bge-small-en-v1.5 (`5c38ec7`) | [run 50285375260](https://github.com/ThakiCloud/thaki-model-doctor-action-demo/actions/runs/50285375260) | **pass** (`status=pass`, `exit-code=0`) | pooling cls + normalize as declared, lengths consistent at 512, 8 metadata files match their git blob ids |
+| defective-model | prajjwal1/bert-tiny (`6f75de8`) | [run 50285375269](https://github.com/ThakiCloud/thaki-model-doctor-action-demo/actions/runs/50285375269) | **fail** (`status=fail`, `exit-code=1`, step red as intended) | `check-pooling` fail: no `modules.json`, default load is mean pooling without normalisation; `check-tokenizer` warn: no `model_max_length` |
 
 ## Network use and Hub download statistics
 
