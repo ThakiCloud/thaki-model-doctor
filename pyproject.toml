@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thaki-model-doctor"
+version = "0.1.0"
+description = "Release checks for text models (embedders, rerankers, LLMs): pooling, truncation, buffers, ONNX parity and latency, LoRA keys, revisions, INT8 fidelity, Hub pre-download audit"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["embeddings", "reranker", "llm", "safetensors", "onnx", "lora", "quantization", "release-checks", "huggingface", "ci"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.optional-dependencies]
+# .npy / .npz vector and buffer files.
+numpy = ["numpy>=1.24"]
+# Runtime buffer inspection of a loaded nn.Module.
+torch = ["torch>=2.1", "numpy>=1.24"]
+# check-tokenizer --runtime (tokenizers < 1.0 and >= 1.0 are both supported).
+tokenizers = ["tokenizers>=0.15"]
+# verify-onnx: PyTorch vs ONNX Runtime parity and CPU benchmark.
+onnx = ["torch>=2.1", "numpy>=1.24", "transformers>=4.40", "onnx>=1.15", "onnxruntime>=1.17"]
+dev = ["pytest>=7", "numpy>=1.24", "ruff>=0.5"]
+
+[project.urls]
+Homepage = "https://github.com/ThakiCloud/thaki-model-doctor"
+Issues = "https://github.com/ThakiCloud/thaki-model-doctor/issues"
+Changelog = "https://github.com/ThakiCloud/thaki-model-doctor/blob/main/CHANGELOG.md"
+
+[project.scripts]
+thaki-model-doctor = "thaki_model_doctor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+thaki_model_doctor = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]

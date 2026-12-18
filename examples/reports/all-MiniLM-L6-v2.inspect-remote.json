@@ -1,0 +1,107 @@
+[
+  {
+    "check": "inspect-remote",
+    "kind": "static",
+    "status": "pass",
+    "summary": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4: 22713728 params (Hub metadata), 15 weight file(s), 8 metadata file(s) fetched",
+    "evidence": [
+      "pickle weights also present (1); load the safetensors files (use_safetensors=True)"
+    ],
+    "metrics": {
+      "repo": "sentence-transformers/all-MiniLM-L6-v2",
+      "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "resolved_sha": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "gated": false,
+      "private": false,
+      "files": 30,
+      "weight_files": {
+        "model.safetensors": 90868376,
+        "onnx/model.onnx": 90405214,
+        "onnx/model_O1.onnx": 90360328,
+        "onnx/model_O2.onnx": 90326566,
+        "onnx/model_O3.onnx": 90326497,
+        "onnx/model_O4.onnx": 45212349,
+        "onnx/model_qint8_arm64.onnx": 23026053,
+        "onnx/model_qint8_avx512.onnx": 23026053,
+        "onnx/model_qint8_avx512_vnni.onnx": 23026053,
+        "onnx/model_quint8_avx2.onnx": 23046789,
+        "openvino/openvino_model.bin": 90265744,
+        "openvino/openvino_model_qint8_quantized.bin": 22933664,
+        "pytorch_model.bin": 90888945,
+        "rust_model.ot": 90887379,
+        "tf_model.h5": 91005696
+      },
+      "safetensors_bytes": 90868376,
+      "params": 22713728,
+      "dtype_params": {
+        "I64": 512,
+        "F32": 22713216
+      },
+      "downloaded": [
+        "config.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "special_tokens_map.json",
+        "modules.json",
+        "sentence_bert_config.json",
+        "config_sentence_transformers.json",
+        "1_Pooling/config.json"
+      ],
+      "downloaded_bytes": 468029,
+      "skipped_downloads": {},
+      "config": {
+        "model_type": "bert",
+        "architectures": [
+          "BertModel"
+        ],
+        "hidden_size": 384,
+        "num_hidden_layers": 6,
+        "vocab_size": 30522,
+        "max_position_embeddings": 512
+      }
+    },
+    "target": "hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  },
+  {
+    "check": "check-pooling",
+    "kind": "static",
+    "status": "pass",
+    "summary": "default load: pooling=mean, normalize=True, prompts=[]",
+    "evidence": [],
+    "metrics": {
+      "detected": {
+        "pooling": "mean",
+        "normalize": true,
+        "prompts": {},
+        "source": "modules.json"
+      },
+      "expected": {
+        "pooling": "mean",
+        "normalize": true,
+        "query_prefix": null
+      }
+    },
+    "target": "hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  },
+  {
+    "check": "check-tokenizer",
+    "kind": "static",
+    "status": "fail",
+    "summary": "declared lengths {'tokenizer_config.model_max_length': 512, 'sentence_bert_config.max_seq_length': 256, 'config.max_position_embeddings': 512, 'tokenizer.json.truncation.max_length': 128}, evaluated at 256",
+    "evidence": [
+      "[fail] tokenizer_config.model_max_length = 512 but the model was evaluated at max_length 256; a runtime that reads tokenizer_config.json truncates differently",
+      "[fail] tokenizer.json.truncation.max_length = 128 but the model was evaluated at max_length 256; a runtime that reads tokenizer.json truncates differently",
+      "[warn] files disagree on the truncation length: [128, 256, 512]"
+    ],
+    "metrics": {
+      "declared": {
+        "tokenizer_config.model_max_length": 512,
+        "sentence_bert_config.max_seq_length": 256,
+        "config.max_position_embeddings": 512,
+        "tokenizer.json.truncation.max_length": 128
+      },
+      "eval_max_length": 256
+    },
+    "target": "hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  }
+]

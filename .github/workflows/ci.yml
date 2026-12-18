@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff>=0.5"
+      - run: ruff check .
+
+  core:
+    # The stdlib-only core and the numpy extra on every supported Python.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install ".[dev]"
+      - run: pytest -ra
+
+  runtime:
+    # Runtime checks (check-tokenizer --runtime, verify-onnx, buffers) against two dependency generations.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: tokenizers<1, transformers 4.x
+            deps: '"tokenizers<1" "transformers>=4.40,<5"'
+          - name: latest tokenizers, latest transformers
+            deps: '"tokenizers" "transformers"'
+          - name: tokenizers 1.x standalone
+            deps: '"tokenizers>=1"'
+    name: runtime (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install ".[dev]" onnx onnxruntime ${{ matrix.deps }}
+      - run: pip list | grep -iE "^(torch|transformers|tokenizers|onnx|onnxruntime) "
+      - run: pytest -ra
+
+  hub:
+    # Live checks against public Hugging Face repositories at pinned revisions (small models only).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install ".[dev]" onnx onnxruntime transformers tokenizers huggingface_hub
+      - run: pytest -ra tests/test_hub_live.py
+        env:
+          TMD_HUB_TESTS: "1"
+          HF_HUB_DISABLE_TELEMETRY: "1"
+
+  action:
+    # The composite action, run from this checkout: one passing and one failing command.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pass case
+        id: ok
+        uses: ./
+        with:
+          command: check-pooling tests/fixtures/hub/BAAI__bge-small-en-v1.5 --expected cls --expected-normalize true
+          artifact-name: report-pass
+      - name: fail case (expected to fail)
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          command: check-tokenizer tests/fixtures/hub/sentence-transformers__all-MiniLM-L6-v2 --eval-max-length 256
+          report-dir: report-fail
+          artifact-name: report-fail
+      - name: assert outputs
+        env:
+          OK_STATUS: ${{ steps.ok.outputs.status }}
+          OK_CODE: ${{ steps.ok.outputs.exit-code }}
+          BAD_STATUS: ${{ steps.bad.outputs.status }}
+          BAD_CODE: ${{ steps.bad.outputs.exit-code }}
+          BAD_OUTCOME: ${{ steps.bad.outcome }}
+        run: |
+          echo "pass: $OK_STATUS/$OK_CODE  fail: $BAD_STATUS/$BAD_CODE ($BAD_OUTCOME)"
+          test "$OK_STATUS" = pass && test "$OK_CODE" = 0
+          test "$BAD_STATUS" = fail && test "$BAD_CODE" = 1 && test "$BAD_OUTCOME" = failure
+          test -s report-fail/report.html && test -s report-fail/report.json
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build
+      - name: install the wheel in a clean venv and run it
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          /tmp/clean/bin/thaki-model-doctor --version
+          /tmp/clean/bin/thaki-model-doctor inspect tests/fixtures/hub/BAAI__bge-small-en-v1.5

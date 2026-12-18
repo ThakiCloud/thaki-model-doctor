@@ -1,0 +1,94 @@
+name: thaki-model-doctor
+description: Release checks for text models (pooling, truncation, buffers, ONNX parity, LoRA keys, revisions) with JSON and HTML reports.
+author: ThakiCloud
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  command:
+    description: >
+      The thaki-model-doctor command to run, without the program name, for example
+      "check-tokenizer ./model --eval-max-length 256". Split with shell rules, never run through a shell.
+    required: true
+  strict:
+    description: Treat warn as failure (exit code 1).
+    required: false
+    default: "false"
+  extras:
+    description: Optional pip extras to install, for example "numpy" or "onnx" or "tokenizers".
+    required: false
+    default: ""
+  python-version:
+    description: Python version to set up. Leave empty to use the Python already on the runner.
+    required: false
+    default: "3.12"
+  report-dir:
+    description: Directory for report.json and report.html.
+    required: false
+    default: model-doctor-report
+  upload-artifact:
+    description: Upload the report directory as a workflow artifact.
+    required: false
+    default: "true"
+  artifact-name:
+    description: Name of the uploaded artifact.
+    required: false
+    default: model-doctor-report
+  fail-on-error:
+    description: Fail the step when the exit code is not 0. Set to "false" to only report.
+    required: false
+    default: "true"
+
+outputs:
+  status:
+    description: Worst status over all results (pass, warn, fail, skipped) or "error" for a usage error.
+    value: ${{ steps.doctor.outputs.status }}
+  exit-code:
+    description: "CLI exit code: 0 pass/warn/skipped, 1 fail (or warn with strict), 2 usage error or unreadable input."
+    value: ${{ steps.doctor.outputs.exit-code }}
+  json:
+    description: Path of the JSON report.
+    value: ${{ steps.doctor.outputs.json }}
+  html:
+    description: Path of the HTML report.
+    value: ${{ steps.doctor.outputs.html }}
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.python-version != ''
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install thaki-model-doctor (the version of this action)
+      shell: bash
+      env:
+        TMD_EXTRAS: ${{ inputs.extras }}
+        TMD_SRC: ${{ github.action_path }}
+      run: |
+        if [ -n "$TMD_EXTRAS" ]; then
+          python -m pip install --disable-pip-version-check -q "${TMD_SRC}[${TMD_EXTRAS}]"
+        else
+          python -m pip install --disable-pip-version-check -q "${TMD_SRC}"
+        fi
+    - name: Run thaki-model-doctor
+      id: doctor
+      shell: bash
+      env:
+        TMD_COMMAND: ${{ inputs.command }}
+        TMD_STRICT: ${{ inputs.strict }}
+        TMD_REPORT_DIR: ${{ inputs.report-dir }}
+      run: python -m thaki_model_doctor.gha
+    - if: always() && inputs.upload-artifact == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.report-dir }}
+        if-no-files-found: warn
+    - name: Exit with the doctor's exit code
+      if: inputs.fail-on-error == 'true'
+      shell: bash
+      env:
+        TMD_EXIT: ${{ steps.doctor.outputs.exit-code }}
+      run: exit "${TMD_EXIT:-2}"

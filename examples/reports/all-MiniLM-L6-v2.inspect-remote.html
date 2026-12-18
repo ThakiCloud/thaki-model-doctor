@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>thaki-model-doctor: fail</title><style>
+body{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;margin:0;color:#1f2328;
+background:#f6f8fa}
+main{max-width:1100px;margin:0 auto;padding:24px}
+h1{font-size:22px;margin:0 0 4px}
+.meta{color:#59636e;margin-bottom:20px}
+.badge{display:inline-block;padding:1px 10px;border-radius:12px;color:#fff;font-weight:600;font-size:12px;
+text-transform:uppercase;letter-spacing:.03em}
+table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #d1d9e0;border-radius:6px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #d1d9e0;vertical-align:top}
+th{background:#f6f8fa;font-weight:600}
+section{background:#fff;border:1px solid #d1d9e0;border-radius:6px;margin:16px 0;padding:12px 16px}
+section h2{font-size:16px;margin:0 0 6px}
+ul{margin:6px 0;padding-left:20px}
+li.fail{color:#cf222e}li.warn{color:#9a6700}
+pre{background:#f6f8fa;border:1px solid #d1d9e0;border-radius:6px;padding:10px;overflow:auto;font-size:12px;
+max-height:420px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+details summary{cursor:pointer;color:#0969da}
+</style></head><body><main><h1>thaki-model-doctor report <span class="badge" style="background:#cf222e">fail</span></h1><div class="meta">2026-12-18 09:15:32 UTC &middot; version 0.1.0 &middot; <code>thaki-model-doctor inspect --remote sentence-transformers/all-MiniLM-L6-v2 --revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 --expected-pooling mean --expected-normalize true --eval-max-length 256 -o report.json -o report.html</code></div><table><thead><tr><th>check</th><th>kind</th><th>status</th><th>summary</th><th>target</th></tr></thead><tbody><tr><td><a href="#r0"><code>inspect-remote</code></a></td><td>static</td><td><span class="badge" style="background:#1a7f37">pass</span></td><td>sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4: 22713728 params (Hub metadata), 15 weight file(s), 8 metadata file(s) fetched</td><td><code>hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41</code></td></tr><tr><td><a href="#r1"><code>check-pooling</code></a></td><td>static</td><td><span class="badge" style="background:#1a7f37">pass</span></td><td>default load: pooling=mean, normalize=True, prompts=[]</td><td><code>hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41</code></td></tr><tr><td><a href="#r2"><code>check-tokenizer</code></a></td><td>static</td><td><span class="badge" style="background:#cf222e">fail</span></td><td>declared lengths {&#x27;tokenizer_config.model_max_length&#x27;: 512, &#x27;sentence_bert_config.max_seq_length&#x27;: 256, &#x27;config.max_position_embeddings&#x27;: 512, &#x27;tokenizer.json.truncation.max_length&#x27;: 128}, evaluated at 256</td><td><code>hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41</code></td></tr></tbody></table><section id="r0"><h2><code>inspect-remote</code> <span class="badge" style="background:#1a7f37">pass</span></h2><div>sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4: 22713728 params (Hub metadata), 15 weight file(s), 8 metadata file(s) fetched</div><ul><li class="">pickle weights also present (1); load the safetensors files (use_safetensors=True)</li></ul><details><summary>metrics</summary><pre><code>{
+  &quot;repo&quot;: &quot;sentence-transformers/all-MiniLM-L6-v2&quot;,
+  &quot;revision&quot;: &quot;1110a243fdf4706b3f48f1d95db1a4f5529b4d41&quot;,
+  &quot;resolved_sha&quot;: &quot;1110a243fdf4706b3f48f1d95db1a4f5529b4d41&quot;,
+  &quot;gated&quot;: false,
+  &quot;private&quot;: false,
+  &quot;files&quot;: 30,
+  &quot;weight_files&quot;: {
+    &quot;model.safetensors&quot;: 90868376,
+    &quot;onnx/model.onnx&quot;: 90405214,
+    &quot;onnx/model_O1.onnx&quot;: 90360328,
+    &quot;onnx/model_O2.onnx&quot;: 90326566,
+    &quot;onnx/model_O3.onnx&quot;: 90326497,
+    &quot;onnx/model_O4.onnx&quot;: 45212349,
+    &quot;onnx/model_qint8_arm64.onnx&quot;: 23026053,
+    &quot;onnx/model_qint8_avx512.onnx&quot;: 23026053,
+    &quot;onnx/model_qint8_avx512_vnni.onnx&quot;: 23026053,
+    &quot;onnx/model_quint8_avx2.onnx&quot;: 23046789,
+    &quot;openvino/openvino_model.bin&quot;: 90265744,
+    &quot;openvino/openvino_model_qint8_quantized.bin&quot;: 22933664,
+    &quot;pytorch_model.bin&quot;: 90888945,
+    &quot;rust_model.ot&quot;: 90887379,
+    &quot;tf_model.h5&quot;: 91005696
+  },
+  &quot;safetensors_bytes&quot;: 90868376,
+  &quot;params&quot;: 22713728,
+  &quot;dtype_params&quot;: {
+    &quot;I64&quot;: 512,
+    &quot;F32&quot;: 22713216
+  },
+  &quot;downloaded&quot;: [
+    &quot;config.json&quot;,
+    &quot;tokenizer_config.json&quot;,
+    &quot;tokenizer.json&quot;,
+    &quot;special_tokens_map.json&quot;,
+    &quot;modules.json&quot;,
+    &quot;sentence_bert_config.json&quot;,
+    &quot;config_sentence_transformers.json&quot;,
+    &quot;1_Pooling/config.json&quot;
+  ],
+  &quot;downloaded_bytes&quot;: 468029,
+  &quot;skipped_downloads&quot;: {},
+  &quot;config&quot;: {
+    &quot;model_type&quot;: &quot;bert&quot;,
+    &quot;architectures&quot;: [
+      &quot;BertModel&quot;
+    ],
+    &quot;hidden_size&quot;: 384,
+    &quot;num_hidden_layers&quot;: 6,
+    &quot;vocab_size&quot;: 30522,
+    &quot;max_position_embeddings&quot;: 512
+  }
+}</code></pre></details></section><section id="r1"><h2><code>check-pooling</code> <span class="badge" style="background:#1a7f37">pass</span></h2><div>default load: pooling=mean, normalize=True, prompts=[]</div><ul><li>no findings</li></ul><details><summary>metrics</summary><pre><code>{
+  &quot;detected&quot;: {
+    &quot;pooling&quot;: &quot;mean&quot;,
+    &quot;normalize&quot;: true,
+    &quot;prompts&quot;: {},
+    &quot;source&quot;: &quot;modules.json&quot;
+  },
+  &quot;expected&quot;: {
+    &quot;pooling&quot;: &quot;mean&quot;,
+    &quot;normalize&quot;: true,
+    &quot;query_prefix&quot;: null
+  }
+}</code></pre></details></section><section id="r2"><h2><code>check-tokenizer</code> <span class="badge" style="background:#cf222e">fail</span></h2><div>declared lengths {&#x27;tokenizer_config.model_max_length&#x27;: 512, &#x27;sentence_bert_config.max_seq_length&#x27;: 256, &#x27;config.max_position_embeddings&#x27;: 512, &#x27;tokenizer.json.truncation.max_length&#x27;: 128}, evaluated at 256</div><ul><li class="fail">[fail] tokenizer_config.model_max_length = 512 but the model was evaluated at max_length 256; a runtime that reads tokenizer_config.json truncates differently</li><li class="fail">[fail] tokenizer.json.truncation.max_length = 128 but the model was evaluated at max_length 256; a runtime that reads tokenizer.json truncates differently</li><li class="warn">[warn] files disagree on the truncation length: [128, 256, 512]</li></ul><details><summary>metrics</summary><pre><code>{
+  &quot;declared&quot;: {
+    &quot;tokenizer_config.model_max_length&quot;: 512,
+    &quot;sentence_bert_config.max_seq_length&quot;: 256,
+    &quot;config.max_position_embeddings&quot;: 512,
+    &quot;tokenizer.json.truncation.max_length&quot;: 128
+  },
+  &quot;eval_max_length&quot;: 256
+}</code></pre></details></section><p class="meta">A static pass reads metadata only and does not prove runtime correctness.</p><script type="application/json" id="results">[{"check": "inspect-remote", "kind": "static", "status": "pass", "summary": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4: 22713728 params (Hub metadata), 15 weight file(s), 8 metadata file(s) fetched", "evidence": ["pickle weights also present (1); load the safetensors files (use_safetensors=True)"], "metrics": {"repo": "sentence-transformers/all-MiniLM-L6-v2", "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41", "resolved_sha": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41", "gated": false, "private": false, "files": 30, "weight_files": {"model.safetensors": 90868376, "onnx/model.onnx": 90405214, "onnx/model_O1.onnx": 90360328, "onnx/model_O2.onnx": 90326566, "onnx/model_O3.onnx": 90326497, "onnx/model_O4.onnx": 45212349, "onnx/model_qint8_arm64.onnx": 23026053, "onnx/model_qint8_avx512.onnx": 23026053, "onnx/model_qint8_avx512_vnni.onnx": 23026053, "onnx/model_quint8_avx2.onnx": 23046789, "openvino/openvino_model.bin": 90265744, "openvino/openvino_model_qint8_quantized.bin": 22933664, "pytorch_model.bin": 90888945, "rust_model.ot": 90887379, "tf_model.h5": 91005696}, "safetensors_bytes": 90868376, "params": 22713728, "dtype_params": {"I64": 512, "F32": 22713216}, "downloaded": ["config.json", "tokenizer_config.json", "tokenizer.json", "special_tokens_map.json", "modules.json", "sentence_bert_config.json", "config_sentence_transformers.json", "1_Pooling/config.json"], "downloaded_bytes": 468029, "skipped_downloads": {}, "config": {"model_type": "bert", "architectures": ["BertModel"], "hidden_size": 384, "num_hidden_layers": 6, "vocab_size": 30522, "max_position_embeddings": 512}}, "target": "hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41"}, {"check": "check-pooling", "kind": "static", "status": "pass", "summary": "default load: pooling=mean, normalize=True, prompts=[]", "evidence": [], "metrics": {"detected": {"pooling": "mean", "normalize": true, "prompts": {}, "source": "modules.json"}, "expected": {"pooling": "mean", "normalize": true, "query_prefix": null}}, "target": "hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41"}, {"check": "check-tokenizer", "kind": "static", "status": "fail", "summary": "declared lengths {'tokenizer_config.model_max_length': 512, 'sentence_bert_config.max_seq_length': 256, 'config.max_position_embeddings': 512, 'tokenizer.json.truncation.max_length': 128}, evaluated at 256", "evidence": ["[fail] tokenizer_config.model_max_length = 512 but the model was evaluated at max_length 256; a runtime that reads tokenizer_config.json truncates differently", "[fail] tokenizer.json.truncation.max_length = 128 but the model was evaluated at max_length 256; a runtime that reads tokenizer.json truncates differently", "[warn] files disagree on the truncation length: [128, 256, 512]"], "metrics": {"declared": {"tokenizer_config.model_max_length": 512, "sentence_bert_config.max_seq_length": 256, "config.max_position_embeddings": 512, "tokenizer.json.truncation.max_length": 128}, "eval_max_length": 256}, "target": "hf://sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41"}]</script></main></body></html>
