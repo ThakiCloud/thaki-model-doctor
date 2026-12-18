@@ -26,7 +26,7 @@ jobs:
       - run: pip install ".[dev]" build
       - run: pytest -ra
       - run: python -m build
-      - run: sha256sum dist/* | tee dist/SHA256SUMS.txt
+      - run: cd dist && sha256sum *.whl *.tar.gz | tee SHA256SUMS.txt
       - name: Create or update the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
