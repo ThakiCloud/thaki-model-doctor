@@ -1,22 +1,72 @@
-name: thaki-model-doctor
-description: Release checks for text models (pooling, truncation, buffers, ONNX parity, LoRA keys, revisions) with JSON and HTML reports.
+name: Thaki Model Doctor
+description: Release checks for Hugging Face models before you ship or serve them. Tokenizer, pooling, quantization, vLLM config, Diffusers, ONNX and revision checks. Metadata only by default.
 author: ThakiCloud
 branding:
   icon: check-circle
   color: green
 
 inputs:
-  command:
+  model:
     description: >
-      The thaki-model-doctor command to run, without the program name, for example
-      "check-tokenizer ./model --eval-max-length 256". Split with shell rules, never run through a shell.
-    required: true
+      What to check: a Hugging Face repo id (org/name) or a path in the workspace. Runs `thaki-model-doctor doctor`.
+    required: false
+    default: ""
+  revision:
+    description: Branch, tag or commit sha. Pin a commit sha for reproducible results (a branch gives a warning).
+    required: false
+    default: ""
+  checks:
+    description: >
+      Comma-separated checks: inspect, tokenizer, pooling, quant, serving (alias vllm), diffusers, onnx, revision.
+      "auto" (default) picks the ones that apply to the model; "all" runs every check.
+    required: false
+    default: auto
+  fail-on:
+    description: Lowest status that fails the step. "fail" (default) or "warn".
+    required: false
+    default: fail
+  format:
+    description: Report format the "report" output points to and the log shows. json, markdown (default) or html. All three files are always written.
+    required: false
+    default: markdown
+  args:
+    description: >
+      Extra CLI options, for example "--expected-pooling cls --expected-normalize true --eval-max-length 512".
+      Split with shell rules, never run through a shell.
+    required: false
+    default: ""
+  max-model-len:
+    description: The --max-model-len you plan to serve with (serving check fails if the model cannot reach it).
+    required: false
+    default: ""
+  with-weights:
+    description: Allow checks that need the weights (ONNX vs PyTorch outputs, sha256 of every weight file). Downloads them. Off by default.
+    required: false
+    default: "false"
+  no-network:
+    description: Never touch the network. Hub answers come only from the cache (restored by the cache input).
+    required: false
+    default: "false"
+  hf-token:
+    description: >
+      Optional Hugging Face token for gated or private models. Leave empty for public models. In pull requests from
+      forks secrets are empty, and public models still work.
+    required: false
+    default: ""
+  cache:
+    description: Cache Hub metadata between runs (actions/cache) so repeated runs do not request the same files again.
+    required: false
+    default: "true"
+  command:
+    description: Legacy (v0.1). A full command line such as "check-tokenizer ./model --eval-max-length 256". Used instead of "model" when set.
+    required: false
+    default: ""
   strict:
-    description: Treat warn as failure (exit code 1).
+    description: Legacy (v0.1). "true" is the same as fail-on warn.
     required: false
     default: "false"
   extras:
-    description: Optional pip extras to install, for example "numpy" or "onnx" or "tokenizers".
+    description: Optional pip extras to install, for example "onnx" (needed for with-weights ONNX checks) or "tokenizers".
     required: false
     default: ""
   python-version:
@@ -24,7 +74,7 @@ inputs:
     required: false
     default: "3.12"
   report-dir:
-    description: Directory for report.json and report.html.
+    description: Directory for report.json, report.md and report.html.
     required: false
     default: model-doctor-report
   upload-artifact:
@@ -32,7 +82,7 @@ inputs:
     required: false
     default: "true"
   artifact-name:
-    description: Name of the uploaded artifact.
+    description: Name of the uploaded artifact (must be unique within the workflow run).
     required: false
     default: model-doctor-report
   fail-on-error:
@@ -45,11 +95,17 @@ outputs:
     description: Worst status over all results (pass, warn, fail, skipped) or "error" for a usage error.
     value: ${{ steps.doctor.outputs.status }}
   exit-code:
-    description: "CLI exit code: 0 pass/warn/skipped, 1 fail (or warn with strict), 2 usage error or unreadable input."
+    description: "0 pass (or warn with fail-on fail), 1 fail (or warn with fail-on warn), 2 usage error or unreadable input."
     value: ${{ steps.doctor.outputs.exit-code }}
+  report:
+    description: Path of the report in the requested format.
+    value: ${{ steps.doctor.outputs.report }}
   json:
     description: Path of the JSON report.
     value: ${{ steps.doctor.outputs.json }}
+  markdown:
+    description: Path of the Markdown report.
+    value: ${{ steps.doctor.outputs.markdown }}
   html:
     description: Path of the HTML report.
     value: ${{ steps.doctor.outputs.html }}
@@ -66,19 +122,38 @@ runs:
       env:
         TMD_EXTRAS: ${{ inputs.extras }}
         TMD_SRC: ${{ github.action_path }}
+        TMD_WITH_WEIGHTS: ${{ inputs.with-weights }}
       run: |
-        if [ -n "$TMD_EXTRAS" ]; then
-          python -m pip install --disable-pip-version-check -q "${TMD_SRC}[${TMD_EXTRAS}]"
-        else
-          python -m pip install --disable-pip-version-check -q "${TMD_SRC}"
-        fi
+        pkgs=("${TMD_SRC}")
+        if [ -n "$TMD_EXTRAS" ]; then pkgs=("${TMD_SRC}[${TMD_EXTRAS}]"); fi
+        if [ "$TMD_WITH_WEIGHTS" = "true" ]; then pkgs+=("huggingface_hub>=0.24"); fi
+        python -m pip install --disable-pip-version-check -q "${pkgs[@]}"
+    - if: inputs.cache == 'true' && inputs.model != ''
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/thaki-model-doctor
+        key: thaki-model-doctor-v1-${{ inputs.model }}-${{ inputs.revision }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          thaki-model-doctor-v1-${{ inputs.model }}-${{ inputs.revision }}-
+          thaki-model-doctor-v1-${{ inputs.model }}-
     - name: Run thaki-model-doctor
       id: doctor
       shell: bash
       env:
+        TMD_MODEL: ${{ inputs.model }}
+        TMD_REVISION: ${{ inputs.revision }}
+        TMD_CHECKS: ${{ inputs.checks }}
+        TMD_ARGS: ${{ inputs.args }}
+        TMD_MAX_MODEL_LEN: ${{ inputs.max-model-len }}
+        TMD_WITH_WEIGHTS: ${{ inputs.with-weights }}
+        TMD_NO_NETWORK: ${{ inputs.no-network }}
+        TMD_FAIL_ON: ${{ inputs.fail-on }}
+        TMD_FORMAT: ${{ inputs.format }}
         TMD_COMMAND: ${{ inputs.command }}
         TMD_STRICT: ${{ inputs.strict }}
         TMD_REPORT_DIR: ${{ inputs.report-dir }}
+        HF_TOKEN: ${{ inputs.hf-token }}
+        HF_HUB_DISABLE_TELEMETRY: "1"
       run: python -m thaki_model_doctor.gha
     - if: always() && inputs.upload-artifact == 'true'
       uses: actions/upload-artifact@v4

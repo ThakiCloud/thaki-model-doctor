@@ -84,31 +84,36 @@ def read_safetensors_header(path: Path, max_header: int = MAX_HEADER_BYTES) -> d
         if hlen > file_bytes - 8:
             raise DoctorInputError(f"{path.name}: header length {hlen} is larger than the file")
         raw = fh.read(hlen)
+    return parse_safetensors_header(raw, file_bytes, path.name)
+
+
+def parse_safetensors_header(raw: bytes, file_bytes: int, name: str) -> dict[str, Any]:
+    """Validate and parse the JSON header bytes of a safetensors file of ``file_bytes`` total bytes."""
     try:
         header = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise DoctorInputError(f"{path.name}: header is not valid JSON ({exc})") from exc
+        raise DoctorInputError(f"{name}: header is not valid JSON ({exc})") from exc
     if not isinstance(header, dict):
-        raise DoctorInputError(f"{path.name}: header is not a JSON object")
+        raise DoctorInputError(f"{name}: header is not a JSON object")
     metadata = header.pop("__metadata__", {}) or {}
-    data_bytes = file_bytes - 8 - hlen
+    data_bytes = file_bytes - 8 - len(raw)
     tensors: dict[str, Any] = {}
-    for name, info in header.items():
+    for tname, info in header.items():
         if not isinstance(info, dict):
-            raise DoctorInputError(f"{path.name}: tensor {name!r} entry is not an object")
+            raise DoctorInputError(f"{name}: tensor {tname!r} entry is not an object")
         dtype, shape, offs = info.get("dtype"), info.get("shape"), info.get("data_offsets")
         if dtype not in DTYPE_BYTES:
-            raise DoctorInputError(f"{path.name}: tensor {name!r} has unknown dtype {dtype!r}")
+            raise DoctorInputError(f"{name}: tensor {tname!r} has unknown dtype {dtype!r}")
         if not isinstance(shape, list) or not all(isinstance(d, int) and d >= 0 for d in shape):
-            raise DoctorInputError(f"{path.name}: tensor {name!r} has an invalid shape {shape!r}")
+            raise DoctorInputError(f"{name}: tensor {tname!r} has an invalid shape {shape!r}")
         if (not isinstance(offs, list) or len(offs) != 2 or not all(isinstance(o, int) for o in offs)
                 or not 0 <= offs[0] <= offs[1] <= data_bytes):
-            raise DoctorInputError(f"{path.name}: tensor {name!r} has offsets {offs!r} outside the data section")
+            raise DoctorInputError(f"{name}: tensor {tname!r} has offsets {offs!r} outside the data section")
         expected = math.ceil(math.prod(shape) * DTYPE_BYTES[dtype])
         if offs[1] - offs[0] != expected:
             raise DoctorInputError(
-                f"{path.name}: tensor {name!r} spans {offs[1] - offs[0]} bytes, dtype/shape imply {expected}")
-        tensors[name] = {"dtype": dtype, "shape": shape, "data_offsets": offs}
+                f"{name}: tensor {tname!r} spans {offs[1] - offs[0]} bytes, dtype/shape imply {expected}")
+        tensors[tname] = {"dtype": dtype, "shape": shape, "data_offsets": offs}
     return {"metadata": metadata, "tensors": tensors, "file_bytes": file_bytes}
 
 

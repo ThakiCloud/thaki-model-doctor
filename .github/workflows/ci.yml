@@ -76,36 +76,69 @@ jobs:
           HF_HUB_DISABLE_TELEMETRY: "1"
 
   action:
-    # The composite action, run from this checkout: one passing and one failing command.
+    # The composite action, run from this checkout: the v0.2 `model` interface (local pass, local fail, Hub repo with
+    # fail-on warn) and the v0.1 `command` interface.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: pass case
+      - name: model input, pass case
         id: ok
         uses: ./
         with:
-          command: check-pooling tests/fixtures/hub/BAAI__bge-small-en-v1.5 --expected cls --expected-normalize true
+          model: tests/fixtures/hub/BAAI__bge-small-en-v1.5
+          checks: pooling,tokenizer
+          args: --expected-pooling cls --expected-normalize true --eval-max-length 512
           artifact-name: report-pass
-      - name: fail case (expected to fail)
+          report-dir: report-pass
+      - name: model input, fail case (expected to fail)
         id: bad
         continue-on-error: true
         uses: ./
         with:
-          command: check-tokenizer tests/fixtures/hub/sentence-transformers__all-MiniLM-L6-v2 --eval-max-length 256
+          model: tests/fixtures/hub/sentence-transformers__all-MiniLM-L6-v2
+          checks: tokenizer
+          args: --eval-max-length 256
+          format: json
           report-dir: report-fail
           artifact-name: report-fail
+      - name: Hub repo, metadata only, fail-on warn (expected to fail on the unpinned-branch warning)
+        id: hub
+        continue-on-error: true
+        uses: ./
+        with:
+          model: BAAI/bge-small-en-v1.5
+          revision: main
+          checks: pooling,revision
+          fail-on: warn
+          report-dir: report-hub
+          artifact-name: report-hub
+      - name: legacy command input
+        id: legacy
+        uses: ./
+        with:
+          command: check-pooling tests/fixtures/hub/BAAI__bge-small-en-v1.5 --expected cls --expected-normalize true
+          report-dir: report-legacy
+          artifact-name: report-legacy
       - name: assert outputs
         env:
           OK_STATUS: ${{ steps.ok.outputs.status }}
           OK_CODE: ${{ steps.ok.outputs.exit-code }}
+          OK_REPORT: ${{ steps.ok.outputs.report }}
           BAD_STATUS: ${{ steps.bad.outputs.status }}
           BAD_CODE: ${{ steps.bad.outputs.exit-code }}
           BAD_OUTCOME: ${{ steps.bad.outcome }}
+          BAD_REPORT: ${{ steps.bad.outputs.report }}
+          HUB_STATUS: ${{ steps.hub.outputs.status }}
+          HUB_CODE: ${{ steps.hub.outputs.exit-code }}
+          LEGACY_STATUS: ${{ steps.legacy.outputs.status }}
         run: |
-          echo "pass: $OK_STATUS/$OK_CODE  fail: $BAD_STATUS/$BAD_CODE ($BAD_OUTCOME)"
-          test "$OK_STATUS" = pass && test "$OK_CODE" = 0
+          echo "pass: $OK_STATUS/$OK_CODE  fail: $BAD_STATUS/$BAD_CODE ($BAD_OUTCOME)  hub: $HUB_STATUS/$HUB_CODE  legacy: $LEGACY_STATUS"
+          test "$OK_STATUS" = pass && test "$OK_CODE" = 0 && test "$OK_REPORT" = report-pass/report.md
           test "$BAD_STATUS" = fail && test "$BAD_CODE" = 1 && test "$BAD_OUTCOME" = failure
-          test -s report-fail/report.html && test -s report-fail/report.json
+          test "$BAD_REPORT" = report-fail/report.json
+          test -s report-fail/report.html && test -s report-fail/report.json && test -s report-fail/report.md
+          test "$HUB_STATUS" = warn && test "$HUB_CODE" = 1
+          test "$LEGACY_STATUS" = pass
 
   build:
     runs-on: ubuntu-latest
@@ -122,3 +155,4 @@ jobs:
           /tmp/clean/bin/pip install dist/*.whl
           /tmp/clean/bin/thaki-model-doctor --version
           /tmp/clean/bin/thaki-model-doctor inspect tests/fixtures/hub/BAAI__bge-small-en-v1.5
+          /tmp/clean/bin/thaki-model-doctor doctor tests/fixtures/hub/BAAI__bge-small-en-v1.5 --format markdown

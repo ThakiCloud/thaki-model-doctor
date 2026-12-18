@@ -4,12 +4,30 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import struct
 from pathlib import Path
 
 import pytest
 
+from thaki_model_doctor import online
 from thaki_model_doctor.io import DTYPE_BYTES
+
+
+@pytest.fixture(autouse=True)
+def _isolated(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test gets empty caches and no network (unless the live Hub tests are enabled)."""
+    base = tmp_path_factory.mktemp("caches")
+    monkeypatch.setenv("TMD_CACHE_DIR", str(base / "tmd"))
+    monkeypatch.setenv("HF_HUB_CACHE", str(base / "hf"))
+    for v in ("TMD_OFFLINE", "HF_HUB_OFFLINE", "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "GITHUB_ACTIONS",
+              "TMD_USER_AGENT_EXTRA"):
+        monkeypatch.delenv(v, raising=False)
+    if os.environ.get("TMD_HUB_TESTS") != "1":
+        def no_network(req, timeout):  # noqa: ANN001
+            raise AssertionError(f"unit tests must not touch the network: {req.full_url}")
+
+        monkeypatch.setattr(online, "_urlopen", no_network)
 
 
 def write_safetensors(path: Path, tensors: dict[str, tuple[str, list[int]]], metadata: dict | None = None,

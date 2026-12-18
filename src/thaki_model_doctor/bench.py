@@ -4,7 +4,7 @@ measure CPU latency and memory for both.
 This is the only part of the package that loads model weights. It refuses to:
 
 - load pickle-format weights (only ``*.safetensors`` with ``use_safetensors=True``),
-- run repository code (``trust_remote_code`` is never enabled; ``auto_map`` models are skipped),
+- run repository code (``auto_map`` models are skipped unless ``--trust-remote-code`` is given explicitly),
 - load more parameters than ``max_params`` (counted from the safetensors headers before anything is loaded).
 
 Needs the ``onnx`` extra: ``pip install "thaki-model-doctor[onnx]"`` (torch, transformers, onnx, onnxruntime).
@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .io import DoctorInputError, collect_tensors, read_json_if_exists
-from .result import FAIL, PASS, RUNTIME, CheckResult, skipped
+from .result import FAIL, PASS, RUNTIME, WARN, CheckResult, skipped
 from .runtime_checks import DEFAULT_MAX_LOGIT_DIFF, DEFAULT_MIN_COS, compare_outputs
 from .static_checks import check_pooling
 
@@ -144,8 +144,13 @@ def verify_onnx(model_dir: str | Path, onnx_path: str | Path | None = None, mode
                 threads: int | None = None, max_params: int = DEFAULT_MAX_PARAMS, pooling: str = "auto",
                 min_cos: float = DEFAULT_MIN_COS, max_logit_diff: float = DEFAULT_MAX_LOGIT_DIFF,
                 save_onnx: str | Path | None = None, max_p95_ms: float | None = None,
-                max_rss_mb: float | None = None, opset: int = 17) -> list[CheckResult]:
-    """Return ``[verify-onnx parity, benchmark]`` for a local Hugging Face model directory."""
+                max_rss_mb: float | None = None, opset: int = 17,
+                trust_remote_code: bool = False) -> list[CheckResult]:
+    """Return ``[verify-onnx parity, benchmark]`` for a local Hugging Face model directory.
+
+    ``trust_remote_code=True`` lets a model with ``config.auto_map`` load its own Python code. That code runs with
+    your permissions; the result carries a warning and a message is printed to stderr.
+    """
     d = Path(model_dir)
     target = str(d)
     parity = CheckResult(check="verify-onnx", kind=RUNTIME, target=target)
@@ -157,9 +162,16 @@ def verify_onnx(model_dir: str | Path, onnx_path: str | Path | None = None, mode
 
     # ---- guards that run before anything is imported or loaded
     cfg = read_json_if_exists(d / "config.json") or {}
-    if cfg.get("auto_map"):
-        reason = "remote-code model (config.auto_map): verify-onnx never enables trust_remote_code"
+    remote_code = bool(cfg.get("auto_map"))
+    if remote_code and not trust_remote_code:
+        reason = ("remote-code model (config.auto_map): not loaded; pass --trust-remote-code to run the repository's "
+                  "code (after reviewing it)")
         return [skipped("verify-onnx", RUNTIME, reason, target)]
+    if remote_code:
+        from .security import warn_trust_remote_code
+
+        warn_trust_remote_code()
+        parity.worsen(WARN, "repository code was executed (--trust-remote-code)")
     try:
         tensors = collect_tensors(d)
     except DoctorInputError as exc:
@@ -191,9 +203,9 @@ def verify_onnx(model_dir: str | Path, onnx_path: str | Path | None = None, mode
     if threads:
         torch.set_num_threads(threads)
     rss = {"start": _rss_peak_mb()}
-    tok = AutoTokenizer.from_pretrained(str(d))
+    tok = AutoTokenizer.from_pretrained(str(d), trust_remote_code=remote_code)
     loader = AutoModelForSequenceClassification if mode == "reranker" else AutoModel
-    model = loader.from_pretrained(str(d), use_safetensors=True, trust_remote_code=False).eval()
+    model = loader.from_pretrained(str(d), use_safetensors=True, trust_remote_code=remote_code).eval()
     def tokenize(limit: int) -> Any:
         if mode == "reranker":
             return tok([q for q, _ in items], [p for _, p in items], padding=True, truncation=True,

@@ -24,7 +24,10 @@ BERT_TINY = HUB / "prajjwal1__bert-tiny"
 def test_minilm_pooling_contract_matches() -> None:
     r = check_pooling(MINILM, "mean", True)
     assert r.status == "pass", r.evidence
-    assert r.metrics["detected"] == {"pooling": "mean", "normalize": True, "prompts": {}, "source": "modules.json"}
+    det = r.metrics["detected"]
+    assert {k: det[k] for k in ("pooling", "normalize", "prompts", "source")} == {
+        "pooling": "mean", "normalize": True, "prompts": {}, "source": "modules.json"}
+    assert det["modules"] == ["Transformer", "Pooling", "Normalize"] and det["dimension"] == 384
 
 
 def test_minilm_three_different_truncation_lengths() -> None:

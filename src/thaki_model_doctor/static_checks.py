@@ -99,6 +99,7 @@ def check_pooling(model_dir: str | Path, expected_pooling: str | None = None, ex
     r = CheckResult(check="check-pooling", kind=STATIC, target=str(d))
     detected: dict[str, Any] = {"pooling": None, "normalize": False, "prompts": {}, "source": None}
     modules = read_json_if_exists(d / "modules.json")
+    order: list[str] = []
     if modules is None:
         detected.update(pooling="mean", source="sentence-transformers default (no modules.json)")
         r.worsen(WARN, "modules.json is missing: sentence-transformers falls back to mean pooling, no normalisation")
@@ -106,22 +107,52 @@ def check_pooling(model_dir: str | Path, expected_pooling: str | None = None, ex
         r.worsen(FAIL, "modules.json is not a list")
     else:
         detected["source"] = "modules.json"
+        transformer_path = None
         for m in modules:
             typ = str(m.get("type", "")) if isinstance(m, dict) else ""
+            leaf = typ.rsplit(".", 1)[-1]
+            order.append(leaf)
+            if leaf == "Transformer" and transformer_path is None:
+                transformer_path = str(m.get("path", ""))
             if typ.endswith("Pooling"):
                 try:
-                    pcfg = read_json_if_exists(safe_member(d, str(m.get("path", ""))) / "config.json") or {}
+                    pdir = safe_member(d, str(m.get("path", ""))) if m.get("path") else d
+                    pcfg_raw = read_json_if_exists(pdir / "config.json")
                 except DoctorInputError as exc:
                     r.worsen(FAIL, str(exc))
                     continue
+                if pcfg_raw is None:
+                    r.worsen(FAIL, f"Pooling module config {m.get('path')}/config.json is missing: the pooling mode "
+                                   "is undefined")
+                pcfg = pcfg_raw if isinstance(pcfg_raw, dict) else {}
                 modes = [v for k, v in _POOL_FLAGS.items() if pcfg.get(k)]
                 if pcfg.get("pooling_mode") and not modes:
                     modes = [str(pcfg["pooling_mode"]).replace("_token", "").replace("_tokens", "")]
                 detected["pooling"] = "+".join(modes) if modes else "unknown"
+                if pcfg_raw is not None and not modes:
+                    r.worsen(FAIL, "the Pooling config enables no pooling mode")
+                elif len(modes) > 1:
+                    r.worsen(WARN, f"the Pooling config concatenates {len(modes)} modes ({'+'.join(modes)}): the "
+                                   f"embedding is {len(modes)}x the hidden size")
+                dim = pcfg.get("word_embedding_dimension")
+                detected["dimension"] = dim
+                try:
+                    tdir = safe_member(d, transformer_path) if transformer_path else d
+                    hcfg = read_json_if_exists(tdir / "config.json") or {}
+                except DoctorInputError:
+                    hcfg = {}
+                hidden = hcfg.get("hidden_size", hcfg.get("d_model")) if isinstance(hcfg, dict) else None
+                if isinstance(dim, int) and isinstance(hidden, int) and dim != hidden and "Dense" not in order[:-1]:
+                    r.worsen(FAIL, f"Pooling word_embedding_dimension {dim} != transformer hidden_size {hidden}")
             elif typ.endswith("Normalize"):
                 detected["normalize"] = True
+        detected["modules"] = order
         if detected["pooling"] is None:
             r.worsen(WARN, "modules.json has no Pooling module")
+        if "Normalize" in order and "Pooling" in order and order.index("Normalize") < order.index("Pooling"):
+            r.worsen(FAIL, "Normalize comes before Pooling in modules.json: the pooled embedding is not normalised")
+        if "Normalize" in order and any(x == "Dense" for x in order[order.index("Normalize") + 1:]):
+            r.worsen(WARN, "a Dense module follows Normalize: the final embedding is no longer unit-length")
     st_cfg = read_json_if_exists(d / "config_sentence_transformers.json") or {}
     prompts = st_cfg.get("prompts") or {}
     detected["prompts"] = prompts if isinstance(prompts, dict) else {}
@@ -147,7 +178,8 @@ def check_pooling(model_dir: str | Path, expected_pooling: str | None = None, ex
 _UNSET = 10 ** 12  # transformers uses int(1e30) as "no limit"
 
 
-def check_tokenizer(model_dir: str | Path, eval_max_length: int | None = None) -> CheckResult:
+def check_tokenizer(model_dir: str | Path, eval_max_length: int | None = None,
+                    listing: list[str] | None = None) -> CheckResult:
     """Compare every place a maximum sequence length is declared with the length the model was evaluated at.
 
     Runtimes disagree on which one they read (``tokenizer_config.model_max_length``, the sentence-transformers
@@ -166,7 +198,7 @@ def check_tokenizer(model_dir: str | Path, eval_max_length: int | None = None) -
     }
     tj = d / "tokenizer.json"
     if tj.is_file():
-        trunc = (read_json(tj) or {}).get("truncation")
+        trunc = (read_json(tj) or {}).get("truncation")  # read again by _check_vocab; files are small and capped
         declared["tokenizer.json.truncation.max_length"] = trunc.get("max_length") if isinstance(trunc, dict) else None
     r.metrics["declared"] = declared
     r.metrics["eval_max_length"] = eval_max_length
@@ -193,12 +225,43 @@ def check_tokenizer(model_dir: str | Path, eval_max_length: int | None = None) -
                                f"that reads {src} truncates differently")
         if not effective:
             r.worsen(WARN, f"no file declares a truncation length; nothing pins it to {eval_max_length}")
+    _check_vocab(r, d, cfg, listing)
     vals = {v for k, v in declared.items() if k != "config.max_position_embeddings" and isinstance(v, int)
             and v < _UNSET}
     if len(vals) > 1:
         r.worsen(WARN, f"files disagree on the truncation length: {sorted(vals)}")
     r.summary = f"declared lengths {declared}, evaluated at {eval_max_length}"
     return r
+
+
+_TOKENIZER_FILES = ("tokenizer.json", "vocab.txt", "vocab.json", "spiece.model", "tokenizer.model",
+                    "sentencepiece.bpe.model", "tiktoken.model", "qwen.tiktoken")
+
+
+def _check_vocab(r: CheckResult, d: Path, cfg: dict[str, Any], listing: list[str] | None) -> None:
+    """Token ids the tokenizer can emit must index rows of the embedding matrix (``config.vocab_size``)."""
+    if listing is not None and not set(listing) & set(_TOKENIZER_FILES):
+        r.worsen(WARN, "no tokenizer vocabulary file (tokenizer.json, vocab.txt, spiece.model, ...): the model "
+                       "cannot be used as released")
+    tj = d / "tokenizer.json"
+    vocab_size = cfg.get("vocab_size") if isinstance(cfg, dict) else None
+    if not tj.is_file() or not isinstance(vocab_size, int):
+        return
+    tok = read_json(tj) or {}
+    model = tok.get("model") if isinstance(tok, dict) else None
+    vocab = model.get("vocab") if isinstance(model, dict) else None
+    ids: list[int] = []
+    if isinstance(vocab, dict):
+        ids = [i for i in vocab.values() if isinstance(i, int)]
+    elif isinstance(vocab, list):
+        ids = [len(vocab) - 1] if vocab else []
+    added = [t.get("id") for t in tok.get("added_tokens") or [] if isinstance(t, dict) and isinstance(t.get("id"), int)]
+    max_id = max(ids + added) if ids or added else None
+    r.metrics["vocab"] = {"config.vocab_size": vocab_size, "tokenizer_max_id": max_id,
+                          "added_tokens": len(added)}
+    if max_id is not None and max_id >= vocab_size:
+        r.worsen(FAIL, f"tokenizer.json can emit token id {max_id} but config.vocab_size is {vocab_size}: those "
+                       "tokens index past the embedding matrix (crash on GPU, garbage on some CPUs)")
 
 
 # ---------------------------------------------------------------------------------------------------- lora

@@ -90,10 +90,28 @@ def render_markdown(results: list[CheckResult]) -> str:
     icon = {"pass": "PASS", "warn": "WARN", "fail": "FAIL", "skipped": "SKIP"}
     lines = ["| check | status | summary |", "|---|---|---|"]
     for r in results:
-        summary = html.escape(r.summary).replace("|", "\\|").replace("\n", " ")
+        summary = html.escape(r.summary, quote=False).replace("|", "\\|").replace("\n", " ")
         lines.append(f"| `{r.check}` | **{icon.get(r.status, r.status)}** | {summary} |")
-    findings = [f"- `{r.check}` {html.escape(x)}" for r in results for x in r.evidence
+    findings = [f"- `{r.check}` {html.escape(x, quote=False)}" for r in results for x in r.evidence
                 if x.startswith(("[fail]", "[warn]"))]
     if findings:
         lines += ["", "<details><summary>findings</summary>", "", *findings[:50], "", "</details>"]
     return "\n".join(lines) + "\n"
+
+
+def render_markdown_report(results: list[CheckResult], command: str = "", version: str = "") -> str:
+    """Standalone Markdown report: overall status, the summary table and every finding with its metrics."""
+    overall = worst([r.status for r in results])
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    head = [f"# thaki-model-doctor report: {overall.upper()}", "",
+            f"{stamp} · version {version}" + (f" · `{command}`" if command else ""), ""]
+    fence = "`" * 3
+    details: list[str] = []
+    for r in results:
+        details += [f"## `{r.check}` ({r.kind}): {r.status.upper()}", "", html.escape(r.summary, quote=False), ""]
+        details += [f"- {html.escape(x, quote=False)}" for x in r.evidence] or ["- no findings"]
+        metrics = json.dumps(r.metrics, indent=2, ensure_ascii=False, default=str).replace(fence, "'''")
+        details += ["", "<details><summary>metrics</summary>", "", fence + "json", metrics, fence, "",
+                    "</details>", ""]
+    return ("\n".join(head) + "\n" + render_markdown(results) + "\n" + "\n".join(details)
+            + "\nA static pass reads metadata only and does not prove runtime correctness.\n")

@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thaki-model-doctor"
-version = "0.1.0"
-description = "Release checks for text models (embedders, rerankers, LLMs): pooling, truncation, buffers, ONNX parity and latency, LoRA keys, revisions, INT8 fidelity, Hub pre-download audit"
+version = "0.2.0"
+description = "Release checks for Hugging Face models: tokenizer and pooling contracts, quantization metadata, vLLM serving config, Diffusers pipelines, ONNX parity, revisions. Metadata-only by default, with a GitHub Action."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = []
-keywords = ["embeddings", "reranker", "llm", "safetensors", "onnx", "lora", "quantization", "release-checks", "huggingface", "ci"]
+keywords = ["github-action", "vllm", "diffusers", "gguf", "embeddings", "reranker", "llm", "safetensors", "onnx", "lora", "quantization", "release-checks", "huggingface", "ci"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -33,6 +33,8 @@ torch = ["torch>=2.1", "numpy>=1.24"]
 # check-tokenizer --runtime (tokenizers < 1.0 and >= 1.0 are both supported).
 tokenizers = ["tokenizers>=0.15"]
 # verify-onnx: PyTorch vs ONNX Runtime parity and CPU benchmark.
+# doctor --with-weights on a Hub repository (downloads into the Hugging Face cache).
+hub = ["huggingface_hub>=0.24"]
 onnx = ["torch>=2.1", "numpy>=1.24", "transformers>=4.40", "onnx>=1.15", "onnxruntime>=1.17"]
 dev = ["pytest>=7", "numpy>=1.24", "ruff>=0.5"]
 

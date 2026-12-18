@@ -1,5 +1,6 @@
 # Example: gate a model release in your own repository.
 # Copy to .github/workflows/model-doctor.yml and adjust the paths and expectations.
+# Works in pull requests from forks: no secrets and no write permission are needed for public models.
 name: model-doctor
 
 on:
@@ -11,31 +12,39 @@ permissions:
   contents: read
 
 jobs:
-  static:
+  local:
+    # Your own artifact, from the checkout. Static checks read configs and safetensors headers.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          lfs: false   # static checks read configs and safetensors headers; LFS pointers are enough for configs
-      - name: pooling contract
-        uses: ThakiCloud/thaki-model-doctor@v0.1.0
+          lfs: false   # LFS pointers are enough: weights are not read without with-weights
+      - name: embedder contract
+        uses: ThakiCloud/thaki-model-doctor@v0.2.0
         with:
-          command: check-pooling models/my-embedder --expected cls --expected-normalize true --expected-query-prefix "query: "
-          artifact-name: pooling-report
-      - name: truncation length
-        uses: ThakiCloud/thaki-model-doctor@v0.1.0
+          model: models/my-embedder
+          checks: pooling,tokenizer
+          args: --expected-pooling cls --expected-normalize true --expected-query-prefix "query: " --eval-max-length 256
+          fail-on: warn
+          artifact-name: embedder-report
+      - name: quantized LLM, served with vLLM at 32k
+        uses: ThakiCloud/thaki-model-doctor@v0.2.0
         with:
-          command: check-tokenizer models/my-embedder --eval-max-length 256
-          strict: "true"
-          artifact-name: tokenizer-report
+          model: models/my-llm-awq
+          checks: quant,serving
+          max-model-len: "32768"
+          artifact-name: llm-report
 
   upstream:
-    # Audit the upstream base model before anyone downloads it (metadata only, no weights).
+    # Audit the upstream base model before anyone downloads it (metadata and header range requests, no weights).
     runs-on: ubuntu-latest
     steps:
-      - uses: ThakiCloud/thaki-model-doctor@v0.1.0
+      - uses: ThakiCloud/thaki-model-doctor@v0.2.0
         with:
-          command: inspect --remote BAAI/bge-small-en-v1.5 --revision 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a --expected-pooling cls --eval-max-length 512
+          model: BAAI/bge-small-en-v1.5
+          revision: 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
+          args: --expected-pooling cls --expected-normalize true --eval-max-length 512
+          # hf-token: ${{ secrets.HF_TOKEN }}   # only for gated/private models, and only on trusted branches
           artifact-name: upstream-report
 
   onnx:
@@ -50,7 +59,7 @@ jobs:
           python-version: "3.12"
       - name: install CPU torch first (smaller than the default CUDA wheel)
         run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - uses: ThakiCloud/thaki-model-doctor@v0.1.0
+      - uses: ThakiCloud/thaki-model-doctor@v0.2.0
         with:
           python-version: ""   # keep the Python that has torch installed
           extras: onnx
